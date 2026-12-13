@@ -1,0 +1,61 @@
+# goal : i have to checkout,build lint, test, and push the docker images to dockerhub.
+# 2 images or architectures : frontend and backend. 
+
+name: CI
+on: 
+    push:
+        branches: [advanced]
+
+jobs: 
+    frontend:
+        runs-on: ubuntu-latest
+        steps: 
+            - name: checkout the git repo
+              uses: actions/checkout@v7
+                
+            - name: setup node
+              uses: actions/setup-node@v6
+              with:
+                node-version: '24'
+                cache: 'npm'
+                cache-dependency-path: frontend/package-lock.json
+            
+            - name: install dependencies
+              working-directory: frontend
+              run: npm ci
+            
+            - name: run linter
+              working-directory: frontend
+              run: npm run lint
+            
+            - name: run test
+              working-directory: frontend
+              run: npm run test
+
+            - name: login to dockerhub
+              uses: docker/login-action@v4
+              with:
+                username: ${{ vars.DOCKERHUB_USERNAME }}
+                password: ${{ secrets.DOCKERHUB_TOKEN }}
+            
+            - name: Set up QEMU
+              uses: docker/setup-qemu-action@v4
+
+            - name: Set up Docker Buildx
+              uses: docker/setup-buildx-action@v4
+
+            - name: Build and push
+              uses: docker/build-push-action@v7
+              with:
+                context: .
+                push: true
+                tags: ${{ vars.DOCKERHUB_USERNAME }}/devboard-frontend:latest
+
+    # backend:
+    #     runs-on: ubuntu-latest
+    #     steps:
+    #         - checkout
+    #         - lint
+    #         - test
+    #         - build image
+    #         - push

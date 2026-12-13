@@ -1,0 +1,54 @@
+  # DevBoard (advanced) — UI + Go backend + Postgres. That's the whole stack.
+  #
+  #   browser ──▶ frontend (vite preview :4173) ──/api──▶ backend (Go) ──▶ postgres
+
+  # http://localhost:8080   (FRONTEND_HOST_PORT)
+
+  #i need to map the host port 8080 to the frontend container port 4173 and also expose 
+  #the backend container port 8080 so the frontend can communicate with the backend. 
+  services:
+    postgres:
+      image: postgres:16-alpine
+      environment:
+        POSTGRES_USER: ${POSTGRES_USER}
+        POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+        POSTGRES_DB: ${POSTGRES_DB}
+      volumes:
+        - pgdata:/var/lib/postgresql/data
+        - ./init/postgres:/docker-entrypoint-initdb.d:ro
+      healthcheck:
+        test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+        interval: 5s
+        timeout: 3s
+        retries: 10
+      networks:
+        - devboard-network
+
+    backend:
+      # build = local; image = the tag CI pushes and CD pulls (IMAGE_TAG, else latest).
+      build: ./backend
+      #image: devmahes/devboard-backend:${IMAGE_TAG:-latest}
+      environment:
+        PORT: "${BACKEND_PORT}"
+        POSTGRES_URL: "postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable"
+      depends_on:
+        postgres:
+          condition: service_healthy
+      networks:
+        - devboard-network
+
+    frontend:
+      build: ./frontend
+      #image: devmahes/devboard-frontend:${IMAGE_TAG:-latest}
+      depends_on:
+        - backend
+      ports:
+        - "${FRONTEND_HOST_PORT}:4173"   # vite preview serves on 4173 inside the container
+      networks:
+        - devboard-network
+
+  volumes:
+    pgdata:
+
+  networks:
+    devboard-network:
