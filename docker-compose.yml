@@ -25,9 +25,8 @@
         - devboard-network
 
     backend:
-      # build = local; image = the tag CI pushes and CD pulls (IMAGE_TAG, else latest).
       build: ./backend
-      #image: devmahes/devboard-backend:${IMAGE_TAG:-latest}
+      image: devmahes/devboard-backend:${IMAGE_TAG:-latest}
       environment:
         PORT: "${BACKEND_PORT}"
         POSTGRES_URL: "postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable"
@@ -39,7 +38,7 @@
 
     frontend:
       build: ./frontend
-      #image: devmahes/devboard-frontend:${IMAGE_TAG:-latest}
+      image: devmahes/devboard-frontend:${IMAGE_TAG:-latest}
       depends_on:
         - backend
       ports:
