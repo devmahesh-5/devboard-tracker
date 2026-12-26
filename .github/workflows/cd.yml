@@ -19,9 +19,9 @@ jobs:
                 password: ${{ secrets.DOCKERHUB_TOKEN }}
             
             - name: pull docker image
-              run: | 
-               docker compose pull
-               docker compose up -d
+              run: 
+                chmod +x deploy.sh
+                ./deploy.sh
 
               
              
