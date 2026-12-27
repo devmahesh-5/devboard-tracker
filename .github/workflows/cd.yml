@@ -6,18 +6,6 @@ jobs:
     deploy: 
         runs-on: ubuntu-latest
         steps:
-            - name: check out code
-              uses: actions/checkout@v7
-
-            - name: copy env file
-              run: cp .env.example .env
-
-            - name: login to dockerhub
-              uses: docker/login-action@v4
-              with:
-                username: ${{ vars.DOCKERHUB_USERNAME }}
-                password: ${{ secrets.DOCKERHUB_TOKEN }}
-            
             - name: ssh to server and deploy
               uses: appleboy/ssh-action@master
               with:
@@ -27,7 +15,4 @@ jobs:
                 script: |
                   cd /app/devboard/devboard-tracker$
                   bash deploy.sh
-
-              
-             
-
+           
