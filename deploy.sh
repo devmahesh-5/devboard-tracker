@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-cd /app/devboard/devboard-tracker
+cd /home/${{ vars.SERVER_USERNAME }}/app/devboard/devboard-tracker
 
 echo "Pulling latest Docker images..."
 docker compose pull
