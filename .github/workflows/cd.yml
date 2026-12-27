@@ -18,10 +18,15 @@ jobs:
                 username: ${{ vars.DOCKERHUB_USERNAME }}
                 password: ${{ secrets.DOCKERHUB_TOKEN }}
             
-            - name: pull docker image
-              run: 
-                chmod +x deploy.sh
-                ./deploy.sh
+            - name: ssh to server and deploy
+              uses: appleboy/ssh-action@master
+              with:
+                host: ${{ vars.SERVER_HOST }}
+                username: ${{ vars.SERVER_USERNAME }}
+                key: ${{ secrets.SERVER_SSH_KEY }}
+                script: |
+                  cd /app/devboard/devboard-tracker$
+                  bash deploy.sh
 
               
              
