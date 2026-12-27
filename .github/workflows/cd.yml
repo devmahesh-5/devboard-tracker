@@ -13,6 +13,6 @@ jobs:
                 username: ${{ vars.SERVER_USERNAME }}
                 key: ${{ secrets.SERVER_SSH_KEY }}
                 script: |
-                  cd /app/devboard/devboard-tracker$
+                  cd /app/devboard/devboard-tracker
                   bash deploy.sh
            
