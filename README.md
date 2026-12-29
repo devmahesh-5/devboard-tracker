@@ -1,226 +1,76 @@
-# DevBoard — Advanced (UI + Go + Postgres)
+# DevBoard
 
-This is the same DevBoard UI as the `master` branch, but now the data comes
-from a **real backend** instead of fake in-memory data.
+> **My contribution to this project was the DevOps work: Docker containerization and the CI/CD pipeline.** I worked on packaging the frontend and backend, automating checks and Docker Hub image publishing, and wiring the deployment workflow to a Linux server. The application itself is a React frontend, Go API, and PostgreSQL database.
 
-Three pieces talk to each other:
+## Project overview
 
-```
-browser  →  frontend (React)  →  backend (Go API)  →  database (Postgres)
-```
+DevBoard is a project and task dashboard. Its services communicate as follows:
 
-- **frontend** — the React app. It also forwards anything starting with `/api`
-  to the backend.
-- **backend** — a small Go program that reads and writes the database.
-- **database** — Postgres, with some example projects and tasks loaded on first
-  start.
-
-There's no login and no AI here on purpose. The whole point is to *see how the
-pieces connect*.
-
----
-
-## What you need
-
-- **Docker** (with Docker Compose, which comes with Docker Desktop).
-- That's it. You do **not** need Node, Go, or Postgres installed — they all run
-  inside containers.
-
----
-
-## Part 1 — The manual way (do it by hand to understand it)
-
-Run all commands from this folder. We'll start the three pieces one by one, the
-hard way, so you can see exactly what Docker Compose does for you later.
-
-### Step 1: Create a network
-
-Containers can only find each other by name if they're on the **same network**.
-So first we make one:
-
-```bash
-docker network create devboard-net
+```text
+Browser → React frontend → Go API → PostgreSQL
 ```
 
-### Step 2: Build the images
+The frontend serves the built UI and proxies `/api` requests to the backend. PostgreSQL is initialized with the schema and sample data in `init/postgres/` when its data volume is first created.
 
-The frontend and backend are *our* code, so we build an image for each. The
-database is not our code — it's the official Postgres image — so there's
-nothing to build for it.
+## DevOps work
 
-```bash
-docker build -t devboard-frontend ./frontend
-docker build -t devboard-backend ./backend
-```
+### Docker
 
-The first build downloads base images and compiles the code, so it can take a
-few minutes. Later builds are much faster.
+- `frontend/Dockerfile` builds the React application and serves the built files with Vite Preview on container port `4173`.
+- `backend/Dockerfile` builds and runs the Go API on container port `8080`.
+- `docker-compose.yml` defines the frontend, backend, and PostgreSQL services, their shared network, database health check, and persistent database volume.
+- Compose publishes the frontend at host port `8080`. PostgreSQL and the backend are available to the other Compose services; the current Compose file does not publish their ports to the host.
 
-### Step 3: Run the database
+### Continuous integration and image publishing
 
-We name it `postgres`. The backend will look for it by that exact name. The
-`-v ./init/postgres:...` line loads the example data the first time it starts.
+`.github/workflows/ci.yml` runs on pushes to the `advanced` branch. The frontend job installs dependencies, runs lint and tests, then builds and pushes `devboard-frontend:latest`. The backend job runs formatting, `go vet`, and Go tests, then builds and pushes `devboard-backend:latest`. Once both jobs succeed, the workflow calls the CD workflow.
 
-```bash
-docker run -d --name postgres --network devboard-net \
-  -e POSTGRES_USER=devboard \
-  -e POSTGRES_PASSWORD=devboard \
-  -e POSTGRES_DB=devboard \
-  -v "$PWD/init/postgres":/docker-entrypoint-initdb.d:ro \
-  -p 5432:5432 \
-  postgres:16-alpine
-```
+Configure these GitHub repository settings for the workflow:
 
-### Step 4: Run the backend
+| Kind | Name | Purpose |
+| --- | --- | --- |
+| Variable | `DOCKERHUB_USERNAME` | Docker Hub account and image namespace |
+| Secret | `DOCKERHUB_TOKEN` | Docker Hub token used to authenticate image pushes |
+| Variable | `SERVER_HOST` | Deployment server hostname or IP |
+| Variable | `SERVER_USERNAME` | SSH account on the deployment server |
+| Secret | `SERVER_SSH_KEY` | Private SSH key for that account |
 
-We name it `backend` (the frontend looks for this name). We also tell it how to
-reach the database with `POSTGRES_URL` — notice it uses the name `postgres`.
+### Continuous deployment
 
-```bash
-docker run -d --name backend --network devboard-net \
-  -e PORT=8080 \
-  -e POSTGRES_URL="postgres://devboard:devboard@postgres:5432/devboard?sslmode=disable" \
-  -p 8081:8080 \
-  devboard-backend
-```
+`.github/workflows/cd.yml` connects to the configured server over SSH and runs `deploy.sh`. The intended server-side deployment sequence is to pull the latest images, start or update the Compose services, and prune unused images.
 
-### Step 5: Run the frontend
+Before enabling this workflow, make sure the deployment checkout, Compose file, and `.env` are present on the server. The deployment path must be consistent between the CD workflow and `deploy.sh`. **The current `deploy.sh` still contains a `${{ vars.SERVER_USERNAME }}` GitHub Actions expression inside a Bash script. GitHub does not expand expressions in a separately executed server script, so that `cd` command must be replaced with a valid server path before CD can complete.**
 
-It serves the app on port 4173 inside the container; we map it to 8080 on your
-machine.
+## Run locally with Docker Compose
 
-```bash
-docker run -d --name frontend --network devboard-net \
-  -p 8080:4173 \
-  devboard-frontend
-```
+Requirements: Docker Engine or Docker Desktop with the Docker Compose plugin.
 
-### Step 6: Open it and check
+1. Create local settings from the example:
 
-Open **http://localhost:8080** in your browser — you should see the DevBoard
-dashboard with some example tasks. (If the page shows an error for a second on
-first load, the backend is still starting up — just refresh.)
+   ```bash
+   cp .env.example .env
+   ```
 
-Then check the wiring from the terminal:
+2. Build and start the services:
 
-```bash
-curl http://localhost:8081/health                      # backend says OK
-curl "http://localhost:8080/api/tasks?project_id=1"    # app → backend → database
-```
+   ```bash
+   docker compose up --build
+   ```
 
-### Step 7: Stop and clean up
+3. Open [http://localhost:8080](http://localhost:8080).
 
-```bash
-docker rm -f frontend backend postgres
-docker network rm devboard-net
-```
+Stop the services with `docker compose down`. Add `-v` to remove the PostgreSQL data volume too: `docker compose down -v`.
 
-### The one thing to remember: names
+The default local settings are in `.env.example`. Keep real credentials in `.env` or the server's environment; `.env` is intended to stay out of version control.
 
-The backend finds the database using the name `postgres` (see `POSTGRES_URL`).
-The frontend finds the backend using the name `backend` (see
-`frontend/vite.config.js`). So those container **names must match**, and they
-only work because everything is on the same `devboard-net` network.
+## Repository layout
 
-That's a lot of typing, and you have to start them in the right order. This is
-exactly the problem Docker Compose solves.
-
----
-
-## Part 2 — The easy way: Docker Compose
-
-Compose does everything from Part 1 — the network, the names, the order, the
-environment values — from one file (`docker-compose.yml`).
-
-First, create your settings file (one time only). Compose reads it to fill in
-passwords and ports, so the stack won't start without it:
-
-```bash
-cp .env.example .env
-```
-
-Then start everything with one command:
-
-```bash
-docker compose up --build
-```
-
-The first build can take a few minutes. When it's done, open
-**http://localhost:8080** in your browser.
-
-Stop it:
-
-```bash
-docker compose down
-```
-
-| Piece    | Open in browser / curl        | Notes                                   |
-| -------- | ----------------------------- | --------------------------------------- |
-| Frontend | http://localhost:8080         | the app; forwards `/api` to the backend |
-| Backend  | http://localhost:8081/health  | the Go API (the app uses it via `/api`) |
-| Postgres | localhost:5432                | user / password: `devboard` / `devboard`|
-
----
-
-## Part 3 — The shortcut: `make`
-
-You don't even have to remember the Compose commands. Run `make` to see what's
-available:
-
-```bash
-make           # list all commands
-make setup     # create your .env file (first time only)
-make up        # build and start everything
-make down      # stop everything
-make logs      # watch the logs
-make reset     # wipe the database and start fresh
-make smoke     # quick check that everything works
-```
-
-`make up` creates `.env` for you automatically, so it's the simplest way to start.
-
-> `make` is optional. It's already available on Linux and macOS (on macOS you may
-> need Xcode Command Line Tools: `xcode-select --install`). On Windows, either use
-> WSL or just run the `docker compose` commands from Part 2 directly.
-
----
-
-## Settings live in `.env`
-
-All the changeable values (passwords, ports) live in one file. The first time,
-copy the example:
-
-```bash
-cp .env.example .env     # or: make setup
-```
-
-`.env.example` is the template kept in git. Your real `.env` is ignored by git,
-so in a real project your secrets never get committed.
-
----
-
-## The API (for reference)
-
-The browser calls these as `/api/...`; the backend serves them at the root.
-
-| Method | Path                      | What it does                          |
-| ------ | ------------------------- | ------------------------------------- |
-| GET    | `/projects`               | list projects                         |
-| POST   | `/projects`               | create a project                      |
-| GET    | `/tasks?project_id=N`     | list tasks in a project               |
-| POST   | `/tasks`                  | create a task                         |
-| PATCH  | `/tasks/:id`              | update a task (e.g. change status)    |
-| GET    | `/search?q=&project_id=N` | search tasks by title                 |
-| GET    | `/health`                 | health check                          |
-
-## Folder layout
-
-```
-.
-├── docker-compose.yml   starts frontend + backend + postgres together
-├── Makefile             short commands (make up, make down, ...)
-├── .env.example         template for settings (copy to .env)
-├── frontend/            React app (Vite). Serves the UI, forwards /api
-├── backend/             Go API (main.go + Dockerfile)
-└── init/postgres/       schema + example data, loaded on first start
+```text
+├── .github/workflows/  CI and reusable CD workflows
+├── backend/            Go API and Dockerfile
+├── frontend/           React application and Dockerfile
+├── init/postgres/      Database schema and sample data
+├── deploy.sh           Server-side image pull and Compose startup
+├── docker-compose.yml  Local and server service definitions
+└── Makefile            Shortcuts for common local Compose commands
 ```
