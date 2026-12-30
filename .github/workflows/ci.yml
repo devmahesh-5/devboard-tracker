@@ -5,6 +5,8 @@ name: CI
 on: 
     push:
         branches: [advanced]
+        paths-ignore:
+          - '.github/workflows/**'
 
 jobs: 
     frontend:
