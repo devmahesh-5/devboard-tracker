@@ -1,0 +1,37 @@
+name: linting and testing of go with matrix
+on:
+    push:
+        branches:
+            [advanced]
+        
+jobs:
+    backend:
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                go_version: ["1.22","1.23","1.24"]
+
+        steps:
+            - name: checkout code
+              uses: actions/checkout@v7
+
+            - name: setup go
+              uses: actions/setup-go@v7
+              with:
+                go-version: ${{matrix.go_version}}
+                go-version-file: 'backend/go.mod'
+                cache-dependency-path: 'backend/go.sum'
+
+            - name: run go formatter
+              working-directory: backend
+              run: go fmt
+            
+            - name: run go vet
+              working-directory: backend
+              run: go vet
+            
+            - name: run test
+              working-directory: backend
+              run: go test 
+
